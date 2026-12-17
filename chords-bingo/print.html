@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chord Bingo — print cards and tiles</title>
+<link rel="stylesheet" href="bingo.css">
+</head>
+<body data-page="print" data-print="all">
+
+<header class="screen-head no-print">
+  <h1><span>C</span><span>h</span><span>o</span><span>r</span><span>d</span> <span>B</span><span>i</span><span>n</span><span>g</span><span>o</span></h1>
+  <p>Print player cards and cut-out caller tiles for Chord Bingo. To hear the chords, use the caller page.</p>
+</header>
+
+<section class="controls no-print" id="controlsSection" aria-label="Card settings">
+  <label class="field">Cards to print
+    <input type="number" id="cardCount" min="1" max="30" step="1" value="8">
+  </label>
+  <label class="field">Grid
+    <select id="gridSize">
+      <option value="3" selected>3 × 3 — youngest kids</option>
+      <option value="4">4 × 4 — older kids</option>
+    </select>
+  </label>
+  <label class="field">Chords
+    <select id="chordSet">
+      <option value="first" selected>First chords — 8 chords</option>
+      <option value="white">White-key chords</option>
+      <option value="mixed">Mixed — major, minor, 7 &amp; sus4</option>
+      <option value="extra">7ths &amp; sus4 only — 8 chords</option>
+      <option value="all">All major &amp; minor chords</option>
+    </select>
+  </label>
+  <label class="field check"><input type="checkbox" id="freeSpace" checked> Free space</label>
+  <label class="field">Print size
+    <select id="density">
+      <option value="4">4 cards per page</option>
+      <option value="2" selected>2 cards per page — bigger</option>
+      <option value="1">1 card per page — biggest</option>
+    </select>
+  </label>
+  <button type="button" class="btn btn-primary" id="regenBtn">Shuffle new cards</button>
+  <a class="btn" href="index.html">Caller page (sounds)</a>
+  <button type="button" class="btn btn-pink" id="printCardsBtn">Print player cards</button>
+  <button type="button" class="btn btn-blue" id="printTilesBtn">Print caller tiles</button>
+  <button type="button" class="btn" id="printAllBtn">Print everything</button>
+  <p id="poolInfo"></p>
+</section>
+
+<section class="howto no-print">
+  <h2>Printing</h2>
+  <ol>
+    <li>Pick the settings, then print. For a whole class, set <strong>Cards to print</strong> to your class size (up to 30).</li>
+    <li>Tick <strong>Background graphics</strong> in the print dialog so the coloured card headers print. The chord names are plain black text, so a black-and-white photocopy still works.</li>
+    <li>Cut out the caller tiles, put them in a bag or hat, and draw one at a time — or run the game from the <a href="index.html">caller page</a> instead, which plays each chord with sound.</li>
+    <li>Players cover the matching name on their card as each chord is called. First complete line wins.</li>
+  </ol>
+</section>
+
+<main>
+  <section id="cardsSection">
+    <h2 class="section-title">Chord Bingo cards</h2>
+    <p class="section-sub">Listen to each chord, find its name on your card, and cover it. First complete line wins.</p>
+    <div id="cards"></div>
+  </section>
+
+  <section id="tilesSection">
+    <h2 class="section-title tiles-title">Cut-out caller tiles</h2>
+    <p class="section-sub">Cut along the dashed lines, put the tiles in a bag, and draw one at a time.</p>
+    <div class="tiles-grid" id="tiles"></div>
+  </section>
+</main>
+
+<script src="chords.js"></script>
+<script>
+  const CARD_COLOURS = ['#e63946', '#ef476f', '#f4842b', '#2a9d8f', '#118ab2', '#7b5ea7', '#3a86ff', '#06a77d'];
+  const STAR_POINTS = '50,4 62,37 98,37 69,58 80,93 50,72 20,93 31,58 2,37 38,37';
+
+  const els = {
+    controls: document.getElementById('controlsSection'),
+    cardCount: document.getElementById('cardCount'),
+    gridSize: document.getElementById('gridSize'),
+    chordSet: document.getElementById('chordSet'),
+    freeSpace: document.getElementById('freeSpace'),
+    density: document.getElementById('density'),
+    poolInfo: document.getElementById('poolInfo'),
+    cards: document.getElementById('cards'),
+    tiles: document.getElementById('tiles')
+  };
+  const id = (name) => document.getElementById(name);
+
+  function freeCellHTML() {
+    const star = '<svg viewBox="0 0 100 100" role="img" aria-label="Free space"><polygon points="' + STAR_POINTS + '" fill="#ffd60a" stroke="#f2a705" stroke-width="3"/></svg>';
+    return '<div class="cell free">' + star + '<span class="free-word">FREE</span></div>';
+  }
+
+  function cardCellHTML(chord) {
+    return '<div class="cell">' + nameLabel(chord) + '</div>';
+  }
+
+  function cardHTML({ number, chords, size, freeIndex }) {
+    const colour = CARD_COLOURS[(number - 1) % CARD_COLOURS.length];
+    const cells = [];
+    let chordIndex = 0;
+    for (let i = 0; i < size * size; i++) {
+      if (i === freeIndex) {
+        cells.push(freeCellHTML());
+      } else {
+        cells.push(cardCellHTML(chords[chordIndex]));
+        chordIndex++;
+      }
+    }
+    const gridOpen = '<div class="grid" style="grid-template-columns:repeat(' + size + ',1fr)">';
+    const head = '<header class="card-head"><span>CHORD BINGO</span><span class="card-no">Card ' + number + '</span></header>';
+    return '<article class="card" style="--card:' + colour + '">' + head + gridOpen + cells.join('') + '</div></article>';
+  }
+
+  function tileHTML(chord) {
+    return '<div class="tile">' + nameLabel(chord) + '</div>';
+  }
+
+  function render() {
+    const size = Number(els.gridSize.value);
+    const setName = els.chordSet.value;
+    const wantsFree = els.freeSpace.checked;
+    let count = Number(els.cardCount.value);
+    if (!Number.isFinite(count) || count < 1) count = 1;
+    if (count > 30) count = 30;
+
+    const chordsPerCard = size * size - (wantsFree ? 1 : 0);
+    const pool = buildPool({ setName, needed: chordsPerCard });
+    const order = shuffle(pool);
+    const middle = Math.floor(size / 2);
+    const freeIndex = wantsFree ? middle * size + middle : -1;
+
+    const signatures = new Set();
+    const cardsHtml = [];
+    for (let c = 1; c <= count; c++) {
+      let chosen = shuffle(pool).slice(0, chordsPerCard);
+      let tries = 0;
+      while (signatures.has(chosen.map((chord) => chord.name).join(',')) && tries < 100) {
+        chosen = shuffle(pool).slice(0, chordsPerCard);
+        tries++;
+      }
+      signatures.add(chosen.map((chord) => chord.name).join(','));
+      cardsHtml.push(cardHTML({ number: c, chords: chosen, size, freeIndex }));
+    }
+    els.cards.innerHTML = cardsHtml.join('');
+    els.cards.className = 'density-' + els.density.value;
+    els.tiles.innerHTML = order.map((chord) => tileHTML(chord)).join('');
+
+    const names = pool.map((chord) => chord.name).join(', ');
+    const freeText = wantsFree ? ' + a free space' : '';
+    els.poolInfo.textContent = 'Chords in the game: ' + names
+      + ' (' + pool.length + ' chords) · '
+      + count + ' cards, ' + chordsPerCard + ' chords' + freeText + ' per card. '
+      + 'Tip: tick “Background graphics” in the print dialog so the coloured card headers print.';
+  }
+
+  function printMode(mode) {
+    document.body.dataset.print = mode;
+    window.print();
+  }
+
+  els.controls.addEventListener('change', render);
+  id('regenBtn').addEventListener('click', render);
+  id('printCardsBtn').addEventListener('click', () => printMode('cards'));
+  id('printTilesBtn').addEventListener('click', () => printMode('tiles'));
+  id('printAllBtn').addEventListener('click', () => printMode('all'));
+  window.addEventListener('afterprint', () => { document.body.dataset.print = 'all'; });
+
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chord Bingo — caller card with sounds</title>
+<link rel="stylesheet" href="bingo.css">
+</head>
+<body data-page="caller" data-print="all">
+
+<header class="screen-head no-print">
+  <h1><span>C</span><span>h</span><span>o</span><span>r</span><span>d</span> <span>B</span><span>i</span><span>n</span><span>g</span><span>o</span></h1>
+  <p>Caller card for Chord Bingo, with sounds. Open this page on a screen, click a chord to hear it, and call it out loud.</p>
+</header>
+
+<section class="controls no-print" id="controlsSection" aria-label="Caller settings">
+  <label class="field">Chords
+    <select id="chordSet">
+      <option value="first" selected>First chords — 8 chords</option>
+      <option value="white">White-key chords</option>
+      <option value="mixed">Mixed — major, minor, 7 &amp; sus4</option>
+      <option value="extra">7ths &amp; sus4 only — 8 chords</option>
+      <option value="all">All major &amp; minor chords</option>
+    </select>
+  </label>
+  <button type="button" class="btn btn-primary" id="regenBtn">Shuffle call order</button>
+  <button type="button" class="btn" id="playAllBtn" aria-pressed="false">Play call sequence</button>
+  <a class="btn" href="print.html">Print cards &amp; tiles</a>
+  <p id="poolInfo"></p>
+</section>
+
+<section class="howto no-print">
+  <h2>How to run the game</h2>
+  <ol>
+    <li>Print the player cards from the <a href="print.html">print page</a>, using the same chord set you pick here.</li>
+    <li>Pick a chord set, then shuffle the call order if you want a fresh game.</li>
+    <li>Click a chord to hear it (or press <strong>Play call sequence</strong>), and call its name out loud. You can also play it on a piano, guitar or ukulele instead.</li>
+    <li>Everyone finds the matching name on their card and covers it with a coin, counter or button.</li>
+    <li>First player to complete a row, column or diagonal shouts <strong>BINGO!</strong></li>
+  </ol>
+</section>
+
+<main>
+  <section id="callingSection">
+    <h2 class="section-title">Caller card</h2>
+    <p class="section-sub no-print">Chords in call order. Click any chord to hear it.</p>
+    <div class="call-grid" id="callSheet"></div>
+
+    <div class="no-print">
+      <h2 class="section-title">Chord tiles — tap to hear</h2>
+      <p class="section-sub">Big buttons for smaller screens. Tap a tile to hear the chord.</p>
+      <div class="tiles-grid" id="tiles"></div>
+    </div>
+  </section>
+</main>
+
+<script src="chords.js"></script>
+<script src="audio.js"></script>
+<script>
+  const els = {
+    controls: document.getElementById('controlsSection'),
+    chordSet: document.getElementById('chordSet'),
+    poolInfo: document.getElementById('poolInfo'),
+    callSheet: document.getElementById('callSheet'),
+    tiles: document.getElementById('tiles'),
+    calling: document.getElementById('callingSection'),
+    playAllBtn: document.getElementById('playAllBtn')
+  };
+  const id = (name) => document.getElementById(name);
+  const state = { timer: null, playing: false, step: 0, order: [] };
+
+  function callItemHTML(chord, index) {
+    const name = '<span class="chord-name">' + chord.name + '</span>';
+    return '<button type="button" class="call-item" data-tones="' + tonesAttr(chord) + '" data-step="' + index + '" aria-label="Call ' + (index + 1) + ': play ' + chord.name + ' chord">'
+      + '<span class="step-num">' + (index + 1) + '</span>'
+      + name
+      + '<span class="tick-box" aria-hidden="true"></span></button>';
+  }
+
+  function tileHTML(chord) {
+    return '<button type="button" class="tile" data-tones="' + tonesAttr(chord) + '" aria-label="Tile: play ' + chord.name + ' chord">'
+      + nameLabel(chord)
+      + '</button>';
+  }
+
+  function stopSequence() {
+    state.playing = false;
+    if (state.timer !== null) clearTimeout(state.timer);
+    state.timer = null;
+    const lit = els.calling.querySelectorAll('.playing');
+    lit.forEach((el) => el.classList.remove('playing'));
+    els.playAllBtn.textContent = 'Play call sequence';
+    els.playAllBtn.setAttribute('aria-pressed', 'false');
+  }
+
+  function render() {
+    stopSequence();
+    const setName = els.chordSet.value;
+    const pool = buildPool({ setName, needed: 1 });
+    const order = shuffle(pool);
+    state.order = order;
+
+    els.callSheet.innerHTML = order.map((chord, i) => callItemHTML(chord, i)).join('');
+    els.tiles.innerHTML = order.map((chord) => tileHTML(chord)).join('');
+
+    const names = pool.map((chord) => chord.name).join(', ');
+    els.poolInfo.textContent = 'Chords in the game: ' + names
+      + ' (' + pool.length + ' chords). Click a chord to hear it, or press Play call sequence. '
+      + 'Use the same chord set as your printed cards.';
+  }
+
+  function playSequenceStep() {
+    if (!state.playing) return;
+    const el = els.callSheet.querySelector('[data-step="' + state.step + '"]');
+    if (!el) {
+      stopSequence();
+      return;
+    }
+    el.classList.add('playing');
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    window.playChordSound(state.order[state.step].midis);
+    state.step++;
+    if (state.step < state.order.length) {
+      state.timer = setTimeout(playSequenceStep, 1900);
+    } else {
+      state.timer = setTimeout(stopSequence, 1900);
+    }
+  }
+
+  function toggleSequence() {
+    if (state.playing) {
+      stopSequence();
+      return;
+    }
+    state.playing = true;
+    state.step = 0;
+    els.playAllBtn.textContent = 'Stop sequence';
+    els.playAllBtn.setAttribute('aria-pressed', 'true');
+    playSequenceStep();
+  }
+
+  els.controls.addEventListener('change', render);
+  id('regenBtn').addEventListener('click', render);
+  els.playAllBtn.addEventListener('click', toggleSequence);
+
+  els.calling.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-tones]');
+    if (!target) return;
+    const midis = target.dataset.tones.split(',').map(Number);
+    window.playChordSound(midis);
+    target.classList.add('playing');
+    setTimeout(() => target.classList.remove('playing'), 1000);
+  });
+
+  render();
+</script>
+</body>
+</html>
